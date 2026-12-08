@@ -4,7 +4,7 @@
 
 > ⛨ **بحث فقط.** `ready_for_live = false` · `live_allowed = false` · `opened_trades = false` · `LIVE_TRADING = false` ثوابت في الكود (`backend/app/safety.py`) وليست إعدادات. عميل Deriv يرفض قبل الإرسال أي رسالة خارج قائمة القراءة البيضاء (`ticks_history`, `ticks`, `active_symbols`, `ping`, …). لا يوجد `authorize`، ويرفض التطبيق الإقلاع إذا وُجد `DERIV_API_TOKEN` أو `LIVE_TRADING=true`.
 
-*English summary:* an automated research lab for Deriv Boom & Crash spikes — real data collection, spike detection, pre-spike pattern research with control windows, a 23-family strategy arena, 13 ML models vs 5 reference baselines with purged walk-forward validation and a hard holdout acceptance gate, a live radar with calibrated probabilities, an append-only prediction log, forward/shadow testing and optional Telegram alerts. Research only; trading is impossible by construction.
+*English summary:* an automated research lab for Deriv Boom & Crash spikes — real data collection, spike detection, pre-spike pattern research with control windows, a 25-family strategy arena, 13 ML models vs 5 reference baselines with purged walk-forward validation and a hard holdout acceptance gate, a live radar with calibrated probabilities, an append-only prediction log, forward/shadow testing and optional Telegram alerts. Research only; trading is impossible by construction.
 
 ---
 
@@ -96,7 +96,7 @@ docker compose up -d --build
 
 ### الميزات (سببية بالكامل)
 - **Tick:** تذبذب/سرعة/تسارع/نسبة الصعود/الإنتروبيا/طول السلسلة/Z-score/RSI/التيكات والثواني منذ آخر انفجار/عدد الانفجارات الأخيرة… بنوافذ 10–2000 تيك.
-- **الشموع (لكل فريم):** BB Squeeze، ATR Compression، RSI، StochRSI، MACD، ADX، Keltner، Donchian، EMA، Momentum، Price Action، Candle Compression، Liquidity Sweep، ICT (premium/discount + displacement)، CRT، FVG، Market Structure/BOS، Volatility Regime، عدد التيكات للشمعة (لا يوجد حجم تداول — لا نصطنعه).
+- **الشموع (لكل فريم):** BB Squeeze، ATR Compression، RSI، StochRSI، MACD، ADX، Keltner، Donchian، EMA، Momentum، McGinley Dynamic، Zero-Lag MACD، Price Action، Candle Compression، Liquidity Sweep، ICT (premium/discount + displacement)، CRT، FVG، Market Structure/BOS، Volatility Regime، عدد التيكات للشمعة (لا يوجد حجم تداول — لا نصطنعه).
 - الشمعة تُستخدم فقط بعد إغلاقها (`avail = نهاية الشمعة`). σ والعتبة تُقدَّر من أول 60% من البيانات فقط.
 - اختبار آلي يتحقق أن تغيير/حذف المستقبل لا يغيّر أي ميزة.
 

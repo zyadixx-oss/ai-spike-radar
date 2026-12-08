@@ -122,6 +122,21 @@ def _wilder(s: pd.Series, n: int) -> pd.Series:
     return s.ewm(alpha=1 / n, adjust=False, min_periods=n).mean()
 
 
+def _mcginley(close: np.ndarray, n: int) -> np.ndarray:
+    """Recursive McGinley Dynamic; causal (each value uses only past closes). NaN during warm-up."""
+    out = np.full(len(close), np.nan)
+    if len(close) < n:
+        return out
+    md = float(np.mean(close[:n]))
+    out[n - 1] = md
+    for i in range(n, len(close)):
+        c = close[i]
+        if md > 0 and c > 0 and np.isfinite(c):
+            md = md + (c - md) / (n * (c / md) ** 4)
+        out[i] = md
+    return out
+
+
 def candle_indicators(c: pd.DataFrame, direction: int) -> pd.DataFrame:
     """Indicators on CLOSED candles. Row k depends on candles[0..k] only."""
     o, h, l, cl = (c[k].astype(float) for k in ("open", "high", "low", "close"))
@@ -174,6 +189,17 @@ def candle_indicators(c: pd.DataFrame, direction: int) -> pd.DataFrame:
     f["ema_fast_slow"] = (_ema(cl, 9) - _ema(cl, 21)) / atr14
     # Momentum
     f["roc10"] = cl.pct_change(10)
+    # McGinley Dynamic (standard form, N=14): MD_t = MD_{t-1} + (C - MD_{t-1}) / (N * (C / MD_{t-1})^4)
+    md = _mcginley(cl.to_numpy(dtype=float), 14)
+    md_s = pd.Series(md, index=c.index)
+    f["mcginley_dist"] = (cl - md_s) / atr14
+    f["mcginley_slope"] = md_s.pct_change(3)
+    # Zero-lag MACD: ZLEMA(n) = 2*EMA(n) - EMA(EMA(n)); MACD = ZLEMA12 - ZLEMA26; signal = ZLEMA9(MACD)
+    def zlema(x: pd.Series, n: int) -> pd.Series:
+        e = _ema(x, n)
+        return 2 * e - _ema(e, n)
+    zl = zlema(cl, 12) - zlema(cl, 26)
+    f["zlmacd_hist"] = (zl - zlema(zl, 9)) / cl
     # Candle compression / anatomy
     rng = h - l
     f["range_ratio"] = rng / rng.rolling(20, min_periods=20).mean()
@@ -289,6 +315,8 @@ STRATEGY_FAMILIES: dict[str, list[str]] = {
     "donchian": ["donchian_pos", "donchian_width"],
     "ema": ["ema50_dist", "ema_fast_slow"],
     "momentum": ["roc10"],
+    "mcginley_dynamic": ["mcginley_dist", "mcginley_slope"],
+    "zero_lag_macd": ["zlmacd_hist"],
     "price_action": ["consec_drift", "body_ratio", "lower_wick", "upper_wick"],
     "candle_compression": ["range_ratio", "compression_5"],
     "liquidity_sweep": ["liq_sweep", "liq_sweep_recent"],
