@@ -14,10 +14,11 @@ import Predictions from "./pages/Predictions";
 import Shadow from "./pages/Shadow";
 import Health from "./pages/Health";
 import Reports from "./pages/Reports";
+import Hunter from "./pages/Hunter";
 
 const NAV: [string, string, string][] = [
   ["/", "nav_dashboard", "◧"], ["/radar", "nav_radar", "◉"], ["/charts", "nav_charts", "▤"],
-  ["/spikes", "nav_spikes", "⚡"], ["/arena", "nav_arena", "⚔"], ["/backtesting", "nav_backtest", "⟲"],
+  ["/spikes", "nav_spikes", "⚡"], ["/hunter", "nav_hunter", "⌖"], ["/arena", "nav_arena", "⚔"], ["/backtesting", "nav_backtest", "⟲"],
   ["/timeframes", "nav_tf", "⏱"], ["/models", "nav_models", "◆"], ["/predictions", "nav_predictions", "☰"],
   ["/shadow", "nav_shadow", "◌"], ["/health", "nav_health", "♥"], ["/reports", "nav_reports", "▦"],
 ];
@@ -92,6 +93,7 @@ export default function App() {
               <Route path="/radar" element={<Radar />} />
               <Route path="/charts" element={<Charts />} />
               <Route path="/spikes" element={<SpikeHistory />} />
+              <Route path="/hunter" element={<Hunter />} />
               <Route path="/arena" element={<Arena />} />
               <Route path="/backtesting" element={<Backtesting />} />
               <Route path="/timeframes" element={<TimeframeRankings />} />

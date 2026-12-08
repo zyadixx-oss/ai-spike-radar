@@ -166,6 +166,11 @@ def get_spikes(symbol: str | None = None, size_class: str | None = None, limit: 
     return {"total": total, "rows": rows}
 
 
+@router.get("/hunter")
+def get_hunter() -> dict:
+    return {"hunter": _latest_research("_HUNTER_", "hunter")}
+
+
 @router.get("/research/{symbol}")
 def get_research(symbol: str) -> dict:
     return {"research": _latest_research(symbol, "research")}
@@ -350,7 +355,7 @@ def get_jobs(limit: int = 100) -> list[dict]:
 
 @router.post("/jobs/{job_type}")
 def post_job(job_type: str, symbol: str | None = None) -> dict:
-    allowed = {"scan_spikes", "research", "train", "arena", "evaluate", "gaps", "research_m1", "arena_m1", "train_m1"}
+    allowed = {"scan_spikes", "research", "train", "arena", "evaluate", "gaps", "research_m1", "arena_m1", "train_m1", "hunter"}
     if job_type not in allowed:
         raise HTTPException(400, f"job type must be one of {sorted(allowed)}")
     payload = {"symbol": symbol} if symbol else {}

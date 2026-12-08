@@ -26,7 +26,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 log = logging.getLogger("app")
 
 FAST_JOBS = ["evaluate", "scan_spikes", "gaps"]
-SLOW_JOBS = ["research", "train", "arena", "research_m1", "arena_m1", "train_m1"]
+SLOW_JOBS = ["research", "train", "arena", "research_m1", "arena_m1", "train_m1", "hunter"]
 
 
 class Services:

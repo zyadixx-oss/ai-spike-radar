@@ -10,6 +10,7 @@ const dict: Record<string, { ar: string; en: string }> = {
   nav_radar: { ar: "رادار الانفجارات", en: "Live Spike Radar" },
   nav_charts: { ar: "الشارتات الحية", en: "Live Charts" },
   nav_spikes: { ar: "سجل الانفجارات", en: "Spike History" },
+  nav_hunter: { ar: "مختبر صيد الانفجارات", en: "Spike Hunter Lab" },
   nav_arena: { ar: "مختبر الاستراتيجيات", en: "AI Strategy Arena" },
   nav_backtest: { ar: "الاختبارات التاريخية", en: "Backtesting Lab" },
   nav_tf: { ar: "ترتيب الفريمات", en: "Timeframe Rankings" },

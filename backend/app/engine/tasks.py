@@ -81,6 +81,15 @@ def job_arena_m1(payload: dict) -> dict:
                          for k, v in r.get("horizons", {}).items()}}
 
 
+@handler("hunter")
+def job_hunter(payload: dict) -> dict:
+    from ..research.hunter import run_hunter
+    r = run_hunter()
+    return {"symbols": len(r["symbols"]), "seconds": r.get("seconds"),
+            "lead_lag_ticks": (r.get("lead_lag_ticks") or {}).get("verdict"),
+            "lead_lag_m1": (r.get("lead_lag_m1") or {}).get("verdict")}
+
+
 @handler("evaluate")
 def job_evaluate(payload: dict) -> dict:
     from .evaluate import evaluate_pending
@@ -113,7 +122,8 @@ class DynamicScheduler(Scheduler):
     def tick(self) -> int:
         syms = [r["symbol"] for r in db.exec_sql("SELECT symbol FROM symbols WHERE available = :a", {"a": True},
                                                   self.engine)]
-        specs = [("evaluate", "evaluate", {}, settings.evaluate_interval, 1), ("gaps", "gaps", {}, 3600, 6)]
+        specs = [("evaluate", "evaluate", {}, settings.evaluate_interval, 1), ("gaps", "gaps", {}, 3600, 6),
+                 ("hunter", "hunter", {}, 12 * 3600, 6)]
         for i, s in enumerate(syms):
             specs += [
                 (f"scan:{s}", "scan_spikes", {"symbol": s}, settings.spike_scan_interval, 2),
