@@ -151,6 +151,52 @@ class Collector:
         self._save_state(st)
         return out
 
+    async def backfill_m1_deep(self, symbol: str, days: int | None = None) -> int:
+        """Deep, resumable backfill of Deriv 1-minute candles (months) for the long-history track.
+        Resumes from the oldest stored M1 candle; stops at `days`, when Deriv returns nothing older,
+        or when a page makes no progress."""
+        days = days or settings.candle_backfill_days
+        st = self._state(symbol)
+        done = db.jloads(st.get("candles_done"), {}) or {}
+        if done.get("60_deep"):
+            return 0
+        limit = int(time.time()) - days * 86400
+        r = db.exec_sql("SELECT MIN(epoch) AS a FROM candles_native WHERE symbol=:s AND granularity=60",
+                        {"s": symbol}, self.engine)
+        oldest = r[0]["a"] if r and r[0]["a"] is not None else None
+        end: int | str = (int(oldest) - 1) if oldest else "latest"
+        total = 0
+        while True:
+            try:
+                rows = await self.client.candles(symbol, 60, end=end, count=5000)
+            except DerivAPIError as e:
+                db.log_event("warn", "backfill", f"{symbol} M1 deep: {e}", self.engine)
+                break
+            if not rows:
+                break
+            total += db.insert_ignore(self.engine, db.candles_native, (
+                {"symbol": symbol, "granularity": 60, "epoch": int(c["epoch"]), "open": float(c["open"]),
+                 "high": float(c["high"]), "low": float(c["low"]), "close": float(c["close"])} for c in rows))
+            new_oldest = min(int(c["epoch"]) for c in rows)
+            if (oldest is not None and new_oldest >= oldest) or new_oldest <= limit or len(rows) < 5000:
+                break
+            oldest, end = new_oldest, new_oldest - 1
+        done["60_deep"] = True
+        st["candles_done"] = db.jdump(done)
+        self._save_state(st)
+        r = db.exec_sql("SELECT COUNT(*) AS n, MIN(epoch) AS a FROM candles_native WHERE symbol=:s AND granularity=60",
+                        {"s": symbol}, self.engine)[0]
+        db.log_event("info", "backfill", f"{symbol}: M1 deep backfill +{total} candles "
+                     f"(now {r['n']} candles, {((time.time() - (r['a'] or time.time())) / 86400):.0f} days)", self.engine)
+        return total
+
+    async def refresh_m1(self, symbol: str) -> int:
+        """Append the latest native M1 candles (keeps the long series continuous even if ticks were missed)."""
+        rows = await self.client.candles(symbol, 60, end="latest", count=1500)
+        return db.insert_ignore(self.engine, db.candles_native, (
+            {"symbol": symbol, "granularity": 60, "epoch": int(c["epoch"]), "open": float(c["open"]),
+             "high": float(c["high"]), "low": float(c["low"]), "close": float(c["close"])} for c in rows))
+
     # ------------------------------------------------------------------ gaps
     async def fill_gap(self, symbol: str, since_epoch: int) -> int:
         """Fetch everything after `since_epoch` up to now by paging back from latest."""
@@ -331,6 +377,8 @@ class Collector:
                 ep, q = load_recent_ticks(s["symbol"], self.hub.maxlen, engine=self.engine)
                 self.hub.reset(s["symbol"], ep.tolist(), q.tolist())  # live features usable immediately
                 await self.backfill_candles(s["symbol"])
+                if settings.m1_track:
+                    await self.backfill_m1_deep(s["symbol"])
             except Exception as e:  # noqa: BLE001
                 db.log_event("error", "backfill", f"{s['symbol']}: {e}", self.engine)
         self.detect_gaps()
@@ -344,5 +392,8 @@ class Collector:
                     await self.maintenance()
                 if k % 60 == 0:
                     await self.discover()
+                    if settings.m1_track:
+                        for s in self.symbols:
+                            await self.refresh_m1(s["symbol"])
             except Exception as e:  # noqa: BLE001
                 db.log_event("error", "collector", f"maintenance: {e}", self.engine)

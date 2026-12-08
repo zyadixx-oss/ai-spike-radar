@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, fmtInt, fmtNum, fmtPct, fmtTime, useApi } from "../api";
 import { Btn, Card, Empty, Loader, Pill, Select, Table, Verdict } from "../components/ui";
+import { M1, ResolutionSelect } from "../components/research";
 import { useSymbols } from "../hooks";
 import { useI18n, useTx } from "../i18n";
 
@@ -18,13 +19,15 @@ export default function Arena() {
   const { symbols } = useSymbols();
   const [symbol, setSymbol] = useState("");
   const [hz, setHz] = useState("");
+  const [resol, setResol] = useState("tick");
+  const key = resol === "M1" ? symbol + M1 : symbol;
   useEffect(() => { if (!symbol && symbols.length) setSymbol(symbols[0].symbol); }, [symbols, symbol]);
-  const { data, error, loading } = useApi<any>(symbol ? `/arena?symbol=${symbol}` : null, 60000);
-  const a = data?.[symbol];
+  const { data, error, loading } = useApi<any>(symbol ? `/arena?symbol=${encodeURIComponent(key)}` : null, 60000);
+  const a = data?.[key];
   const horizons = Object.keys(a?.horizons || {});
   useEffect(() => { if (horizons.length && !horizons.includes(hz)) setHz(horizons[0]); }, [horizons.join(), hz]);
   const h = a?.horizons?.[hz];
-  const exps = useApi<any[]>(symbol && hz ? `/arena/experiments?symbol=${symbol}&horizon=${hz}&split=val&limit=60` : null, 0);
+  const exps = useApi<any[]>(symbol && hz ? `/arena/experiments?symbol=${encodeURIComponent(key)}&horizon=${hz}&split=val&limit=60` : null, 0);
 
   return (
     <div className="space-y-4">
@@ -32,7 +35,8 @@ export default function Arena() {
         <div className="flex flex-wrap gap-2">
           <Select label={t("symbol")} value={symbol} onChange={setSymbol} options={symbols.map((s) => ({ value: s.symbol, label: s.display_name }))} />
           {horizons.length > 0 && <Select label={t("horizon")} value={hz} onChange={setHz} options={horizons.map((x) => ({ value: x, label: x }))} />}
-          <Btn onClick={() => api(`/jobs/arena?symbol=${symbol}`, { method: "POST" })}>{t("run_now")}</Btn>
+          <ResolutionSelect value={resol} onChange={setResol} />
+          <Btn onClick={() => api(`/jobs/${resol === "M1" ? "arena_m1" : "arena"}?symbol=${symbol}`, { method: "POST" })}>{t("run_now")}</Btn>
         </div>}>
         <p className="mb-3 text-xs text-muted">
           {tx("كل قاعدة = (عائلة، فريم، مؤشر، اتجاه، كمية). الحدود تُحسب على بيانات التطوير فقط؛ الاختيار على التحقق مع تصحيح FDR؛ الاختبار النهائي للتقرير فقط. التقييم على محاولات غير متداخلة (إشارة واحدة لكل نافذة أفق) لتجنب الدلالة المضللة.",

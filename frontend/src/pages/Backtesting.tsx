@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, fmtCI, fmtInt, fmtNum, fmtPct, useApi } from "../api";
 import { LineSvg } from "../components/svg";
 import { Btn, Card, Empty, Json, Loader, Pill, Select, Table, Verdict } from "../components/ui";
+import { M1, ResolutionSelect } from "../components/research";
 import { useSymbols } from "../hooks";
 import { useI18n, useTx } from "../i18n";
 
@@ -11,8 +12,10 @@ export default function Backtesting() {
   const { symbols } = useSymbols();
   const [symbol, setSymbol] = useState("");
   const [hz, setHz] = useState("");
+  const [resol, setResol] = useState("tick");
+  const key = resol === "M1" ? symbol + M1 : symbol;
   useEffect(() => { if (!symbol && symbols.length) setSymbol(symbols[0].symbol); }, [symbols, symbol]);
-  const { data, error, loading } = useApi<any>(symbol ? `/backtests?symbol=${symbol}` : null, 60000);
+  const { data, error, loading } = useApi<any>(symbol ? `/backtests?symbol=${encodeURIComponent(key)}` : null, 60000);
   const horizons = Object.keys(data?.horizons || {});
   useEffect(() => { if (horizons.length && !horizons.includes(hz)) setHz(horizons[0]); }, [horizons.join(), hz]);
   const g = data?.horizons?.[hz];
@@ -27,7 +30,8 @@ export default function Backtesting() {
         <div className="flex flex-wrap gap-2">
           <Select label={t("symbol")} value={symbol} onChange={setSymbol} options={symbols.map((x) => ({ value: x.symbol, label: x.display_name }))} />
           {horizons.length > 0 && <Select label={t("horizon")} value={hz} onChange={setHz} options={horizons.map((x) => ({ value: x, label: x }))} />}
-          <Btn onClick={() => api(`/jobs/train?symbol=${symbol}`, { method: "POST" })}>{t("run_now")}</Btn>
+          <ResolutionSelect value={resol} onChange={setResol} />
+          <Btn onClick={() => api(`/jobs/${resol === "M1" ? "train_m1" : "train"}?symbol=${symbol}`, { method: "POST" })}>{t("run_now")}</Btn>
         </div>}>
         <p className="mb-3 text-xs text-muted">
           {tx("التقسيم الزمني: تطوير 60% (Walk-forward مُطهّر للاختيار) ← تحقق 20% (معايرة + حدود الإشارات) ← اختبار نهائي 20% (بوابة قبول فقط، لا يُستخدم للاختيار). تطهير بطول الأفق + حظر 500 تيك بين الكتل.",

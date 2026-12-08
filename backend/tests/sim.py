@@ -11,7 +11,8 @@ import numpy as np
 
 
 def simulate(n: int = 200_000, mean_gap: int = 300, direction: int = 1, memoryless: bool = True, seed: int = 0,
-             start_epoch: int = 1_700_000_000, gaps: list[tuple[int, int]] | None = None):
+             start_epoch: int = 1_700_000_000, gaps: list[tuple[int, int]] | None = None,
+             spike_sigma: tuple[float, float] = (40, 160)):
     rng = np.random.default_rng(seed)
     sigma = 1e-4
     vol = np.full(n, sigma)
@@ -32,7 +33,7 @@ def simulate(n: int = 200_000, mean_gap: int = 300, direction: int = 1, memoryle
         hazard = np.where(state, h_in, h_out)
     spikes = rng.random(n) < hazard
     r = rng.normal(-0.2 * sigma * direction, vol)
-    r[spikes] = direction * rng.uniform(40, 160, spikes.sum()) * sigma
+    r[spikes] = direction * rng.uniform(*spike_sigma, spikes.sum()) * sigma
     q = 5000.0 * np.exp(np.cumsum(r))
     ep = start_epoch + np.arange(n, dtype=np.int64)
     if gaps:

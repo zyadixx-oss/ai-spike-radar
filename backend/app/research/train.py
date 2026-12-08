@@ -474,7 +474,8 @@ def _val_y(ds: Dataset, key: str) -> np.ndarray:
 
 def train_symbol(symbol: str, direction: int, engine=None, horizons: list[str] | None = None,  # noqa: ANN001
                  model_names: list[str] | None = None, epochs: np.ndarray | None = None,
-                 quotes: np.ndarray | None = None, persist: bool = True) -> dict:
+                 quotes: np.ndarray | None = None, persist: bool = True,
+                 timeframes: list[str] | None = None, k: float | None = None) -> dict:
     from .data import load_ticks, segment_bounds
     eng = engine or db.get_engine()
     if epochs is None:
@@ -485,7 +486,7 @@ def train_symbol(symbol: str, direction: int, engine=None, horizons: list[str] |
         out["status"] = "insufficient_data"
         return out
     horizons = horizons or [h for h, _, _ in HORIZONS]
-    ds = build_dataset(symbol, direction, epochs, quotes, horizons=horizons)
+    ds = build_dataset(symbol, direction, epochs, quotes, horizons=horizons, timeframes=timeframes, k=k)
     extra: dict = {"m1_candles": m1_candles(ds)}
     if settings.enable_deep_models and torch_available():
         rc, spk = ds.spike_free_returns()

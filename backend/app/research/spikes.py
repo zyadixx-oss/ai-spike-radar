@@ -46,10 +46,20 @@ def spike_threshold(quotes: np.ndarray, seg: np.ndarray, k: float | None = None)
     return (k or settings.spike_k) * sigma, sigma
 
 
-def spike_mask(quotes: np.ndarray, seg: np.ndarray, direction: int, threshold: float) -> np.ndarray:
-    """Boolean per tick: True on the FIRST tick of each spike event."""
+def merges_consecutive(epochs: np.ndarray) -> bool:
+    """Tick data: a spike may span consecutive ticks -> merge them. Bar data (e.g. 1-minute closes):
+    consecutive bars are separate spikes -> never merge (merging would fake 'dead time' after spikes)."""
+    if len(epochs) < 3:
+        return True
+    return float(np.median(np.diff(epochs))) < 30
+
+
+def spike_mask(quotes: np.ndarray, seg: np.ndarray, direction: int, threshold: float, merge: bool = True) -> np.ndarray:
+    """Boolean per observation: True on the FIRST observation of each spike event."""
     r = log_returns(quotes, seg)
     raw = np.nan_to_num(direction * r, nan=0.0) > threshold
+    if not merge:
+        return raw
     prev = np.concatenate([[False], raw[:-1]])
     prev_same_seg = np.concatenate([[False], seg[1:] == seg[:-1]])
     return raw & ~(prev & prev_same_seg)
@@ -61,7 +71,8 @@ def detect(epochs: np.ndarray, quotes: np.ndarray, direction: int, k: float | No
     thr, sigma = spike_threshold(quotes, seg, k)
     if threshold is not None:
         thr = threshold
-    m = spike_mask(quotes, seg, direction, thr)
+    merge = merges_consecutive(epochs)
+    m = spike_mask(quotes, seg, direction, thr, merge)
     idx = np.where(m)[0]
     r = log_returns(quotes, seg)
     # event magnitude: sum of consecutive spike-tick returns
@@ -70,7 +81,7 @@ def detect(epochs: np.ndarray, quotes: np.ndarray, direction: int, k: float | No
     ends = []
     for i in idx:
         j = i
-        while j + 1 < len(raw) and raw[j + 1] and seg[j + 1] == seg[i]:
+        while merge and j + 1 < len(raw) and raw[j + 1] and seg[j + 1] == seg[i]:
             j += 1
         mags.append(float(np.nansum(r[i:j + 1])))
         ends.append(j)
@@ -97,10 +108,10 @@ def detect(epochs: np.ndarray, quotes: np.ndarray, direction: int, k: float | No
 
 
 def sensitivity(quotes: np.ndarray, seg: np.ndarray, direction: int, sigma: float,
-                ks=(4, 6, 8, 12, 20, 40)) -> list[dict]:
+                ks=(4, 5, 6, 8, 12, 20, 40), merge: bool = True) -> list[dict]:
     out = []
     for k in ks:
-        m = spike_mask(quotes, seg, direction, k * sigma)
+        m = spike_mask(quotes, seg, direction, k * sigma, merge)
         out.append({"k": k, "count": int(m.sum()), "per_1000_ticks": float(m.sum() / max(len(quotes), 1) * 1000)})
     return out
 

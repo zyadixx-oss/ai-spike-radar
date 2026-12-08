@@ -12,7 +12,7 @@ import pandas as pd
 from ..config import TIMEFRAMES
 from .candles import build_candles
 from .data import segment_bounds, segment_ids
-from .spikes import log_returns
+from .spikes import log_returns, merges_consecutive
 
 TICK_WINDOWS = (10, 30, 50, 100, 200, 500)
 MAX_TICK_LOOKBACK = 2000
@@ -47,7 +47,8 @@ def tick_features(epochs: np.ndarray, quotes: np.ndarray, direction: int, sigma:
     pos = np.arange(n) - seg_start  # ticks since segment start (0-based)
     r = log_returns(quotes, seg)
     is_spk_tick = np.nan_to_num(direction * r, nan=0.0) > threshold
-    spk_start = is_spk_tick & ~np.concatenate([[False], is_spk_tick[:-1] & (seg[1:] == seg[:-1])])
+    spk_start = (is_spk_tick & ~np.concatenate([[False], is_spk_tick[:-1] & (seg[1:] == seg[:-1])])
+                 if merges_consecutive(epochs) else is_spk_tick)
     rc = np.where(is_spk_tick, 0.0, np.nan_to_num(r, nan=0.0))  # spike-free returns
     s_rc = pd.Series(rc)
     sig = sigma if sigma and sigma > 0 else 1.0

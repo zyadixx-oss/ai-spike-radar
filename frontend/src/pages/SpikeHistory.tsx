@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, fmtCI, fmtInt, fmtNum, fmtTime, ltr, useApi } from "../api";
 import { BarsSvg, LineSvg } from "../components/svg";
 import { Btn, Card, Empty, Loader, Pill, Select, Stat, Table, Verdict } from "../components/ui";
+import { DetectionCheck, M1, PowerTable, ResolutionSelect } from "../components/research";
 import { useSymbols } from "../hooks";
 import { useI18n, useTx } from "../i18n";
 
@@ -12,8 +13,11 @@ export default function SpikeHistory() {
   const [symbol, setSymbol] = useState("");
   const [cls, setCls] = useState("");
   const [page, setPage] = useState(0);
+  const [resol, setResol] = useState("tick");
+  const key = resol === "M1" ? symbol + M1 : symbol;
+  const unit = resol === "M1" ? tx("دقائق", "min") : "ticks";
   useEffect(() => { if (!symbol && symbols.length) setSymbol(symbols[0].symbol); }, [symbols, symbol]);
-  const res = useApi<any>(symbol ? `/research/${symbol}` : null, 60000);
+  const res = useApi<any>(symbol ? `/research/${encodeURIComponent(key)}` : null, 60000);
   const list = useApi<any>(symbol ? `/spikes?symbol=${symbol}&limit=100&offset=${page * 100}${cls ? `&size_class=${cls}` : ""}` : null, 15000);
   const r = res.data?.research;
   const ia = r?.interarrival;
@@ -26,7 +30,8 @@ export default function SpikeHistory() {
       <Card title={t("nav_spikes")} right={
         <div className="flex flex-wrap gap-2">
           <Select label={t("symbol")} value={symbol} onChange={(v) => { setSymbol(v); setPage(0); }} options={symbols.map((s) => ({ value: s.symbol, label: s.display_name }))} />
-          <Btn onClick={() => api(`/jobs/research?symbol=${symbol}`, { method: "POST" })}>{t("run_now")}</Btn>
+          <ResolutionSelect value={resol} onChange={setResol} />
+          <Btn onClick={() => api(`/jobs/${resol === "M1" ? "research_m1" : "research"}?symbol=${symbol}`, { method: "POST" })}>{t("run_now")}</Btn>
         </div>}>
         <Loader error={res.error} loading={res.loading && !r} />
         {!r && !res.loading && <Empty>{tx("لم يكتمل التحليل البحثي لهذا المؤشر بعد", "Research has not run for this symbol yet")}</Empty>}
@@ -34,13 +39,14 @@ export default function SpikeHistory() {
         {r?.status === "ok" && (
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
-              <Stat label={t("spikes")} value={fmtInt(st?.count)} sub={ltr(`${fmtNum(st?.per_1000_ticks, 2)} / 1000 ticks`)} />
-              <Stat label={tx("متوسط الفاصل", "Mean interval")} value={ltr(`${fmtNum(ia?.mean_ticks, 0)} ticks`)} sub={ltr(`${fmtNum(ia?.mean_seconds, 0)} s`)} />
+              <Stat label={t("spikes")} value={fmtInt(st?.count)} sub={ltr(`${fmtNum(st?.per_1000_ticks, 2)} / 1000 ${unit}`)} />
+              <Stat label={tx("متوسط الفاصل", "Mean interval")} value={ltr(`${fmtNum(ia?.mean_ticks, 0)} ${unit}`)} sub={ltr(`${fmtNum(ia?.mean_seconds, 0)} s`)} />
               <Stat label={tx("شكل Weibull", "Weibull shape")} value={fmtNum(ia?.weibull_shape, 3)} sub={<>95% CI {fmtCI(ia?.weibull_shape_ci95?.[0], ia?.weibull_shape_ci95?.[1], 2)}</>} />
-              <Stat label="KS p (exp)" value={fmtNum(ia?.ks_vs_exponential?.p_value, 3)} />
+              <Stat label={tx("ملاءمة هندسية p", "Geometric fit p")} value={fmtNum(ia?.gof_vs_geometric?.p_value, 3)} sub={`hazard χ² p=${fmtNum(ia?.hazard_flatness_chi2?.p_value, 3)}`} />
               <Stat label={tx("تغطية البيانات", "Coverage")} value={ltr(`${fmtNum(r.coverage?.days, 1)} d`)} sub={`${r.coverage?.segments} ${tx("مقاطع", "segments")}`} />
               <Stat label={tx("تعريف الانفجار", "Spike definition")} value={`k=${r.definition?.k}`} sub={ltr(`σ=${fmtNum(r.definition?.sigma * 1e4, 2)}e-4`)} />
             </div>
+            {r.detection_check && <DetectionCheck c={r.detection_check} />}
             <Verdict ok={ia?.consistent_with_memoryless === false}>
               {ia?.consistent_with_memoryless
                 ? tx("توقيت الانفجارات متسق مع عملية عديمة الذاكرة: تأخر الانفجار لا يعني اقترابه. عدد التيكات منذ آخر انفجار لا يحمل قيمة تنبؤية بحسب هذه البيانات.",
@@ -49,13 +55,13 @@ export default function SpikeHistory() {
             </Verdict>
             <div className="grid gap-4 lg:grid-cols-2">
               <div>
-                <h3 className="mb-1 text-xs text-muted">{tx("معدل الخطر (Hazard) لكل تيك حسب عدد التيكات منذ آخر انفجار — الخط البرتقالي = المعدل الثابت", "Hazard per tick vs ticks since last spike — orange = constant (memoryless) rate")}</h3>
+                <h3 className="mb-1 text-xs text-muted">{tx(`معدل الخطر (Hazard) حسب الزمن منذ آخر انفجار (${unit}) — الخط البرتقالي = المعدل الثابت`, `Hazard vs time since last spike (${unit}) — orange = constant (memoryless) rate`)}</h3>
                 <BarsSvg values={(ia?.hazard_bins || []).map((h: any) => h.hazard_per_tick || 0)} labels={(ia?.hazard_bins || []).map((h: any) => String(Math.round(h.to)))} refLine={ia?.mean_ticks ? 1 / ia.mean_ticks : undefined} />
               </div>
               <div>
                 <h3 className="mb-1 text-xs text-muted">{tx("دراسة الحدث: متوسط المسار حول الانفجار (σ)", "Event study: mean path around spikes (σ units)")}</h3>
                 {es?.status === "ok" ? (
-                  <LineSvg xs={es.offsets} series={[{ values: es.mean, color: "#38bdf8" }, { values: es.p25, color: "#64748b", dash: true }, { values: es.p75, color: "#64748b", dash: true }]} xLabel="ticks" />
+                  <LineSvg xs={es.offsets} series={[{ values: es.mean, color: "#38bdf8" }, { values: es.p25, color: "#64748b", dash: true }, { values: es.p75, color: "#64748b", dash: true }]} xLabel={unit} />
                 ) : <Empty />}
               </div>
               <div>
@@ -68,6 +74,7 @@ export default function SpikeHistory() {
                 <div className="mt-2 text-xs text-muted">{tx("التصنيف", "Classes")}: {Object.entries(st?.size_classes || {}).map(([k, v]) => `${k}=${v}`).join(" · ")}</div>
               </div>
             </div>
+            <PowerTable rows={r.power} unit={unit} />
             <div>
               <h3 className="mb-2 text-sm font-semibold">{tx("ما قبل الانفجار مقابل نوافذ ضابطة", "Pre-spike windows vs control windows")}
                 <span className="ms-2 text-xs font-normal text-muted">{pt?.events} {tx("حدث", "events")} · {pt?.controls} {tx("ضابطة", "controls")} · {tx("قوية", "robust")}: {pt?.n_robust} / {pt?.tests?.length}</span>

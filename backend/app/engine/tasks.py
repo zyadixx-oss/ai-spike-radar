@@ -52,6 +52,35 @@ def job_arena(payload: dict) -> dict:
                          for k, v in r.get("horizons", {}).items()}}
 
 
+@handler("research_m1")
+def job_research_m1(payload: dict) -> dict:
+    from ..research.m1track import m1_research
+    s = _sym(payload["symbol"])
+    r = m1_research(s["symbol"], s["direction"])
+    return {"status": r.get("status"), "minutes": r.get("ticks"), "source": r.get("source"),
+            "detection_check": r.get("detection_check")}
+
+
+@handler("train_m1")
+def job_train_m1(payload: dict) -> dict:
+    from ..research.m1track import m1_train
+    s = _sym(payload["symbol"])
+    r = m1_train(s["symbol"], s["direction"])
+    return {"status": r.get("status", "ok"), "run_id": r.get("run_id"), "spikes": r.get("spikes"),
+            "horizons": {k: {"status": v.get("status"), "selected": v.get("selected"), "approved": v.get("approved")}
+                         for k, v in r.get("horizons", {}).items()}}
+
+
+@handler("arena_m1")
+def job_arena_m1(payload: dict) -> dict:
+    from ..research.m1track import m1_arena
+    s = _sym(payload["symbol"])
+    r = m1_arena(s["symbol"], s["direction"])
+    return {"status": r.get("status"), "run_id": r.get("run_id"),
+            "horizons": {k: {"val_significant": v.get("val_significant_fdr10"), "test_confirmed": v.get("test_confirmed")}
+                         for k, v in r.get("horizons", {}).items()}}
+
+
 @handler("evaluate")
 def job_evaluate(payload: dict) -> dict:
     from .evaluate import evaluate_pending
@@ -92,5 +121,11 @@ class DynamicScheduler(Scheduler):
                 (f"train:{s}", "train", {"symbol": s}, settings.retrain_interval, 5),
                 (f"arena:{s}", "arena", {"symbol": s}, settings.arena_interval, 7),
             ]
+            if settings.m1_track:
+                specs += [
+                    (f"research_m1:{s}", "research_m1", {"symbol": s}, 12 * 3600, 6),
+                    (f"arena_m1:{s}", "arena_m1", {"symbol": s}, 24 * 3600, 8),
+                    (f"train_m1:{s}", "train_m1", {"symbol": s}, 24 * 3600, 9),
+                ]
         self.specs = specs
         return super().tick()

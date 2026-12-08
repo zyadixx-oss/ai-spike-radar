@@ -70,7 +70,8 @@ def _candidate_rules(ds, dev_rows: np.ndarray):  # noqa: ANN001
 
 
 def run_arena(symbol: str, direction: int, epochs: np.ndarray, quotes: np.ndarray, engine=None,  # noqa: ANN001
-              horizons: list[str] | None = None, persist: bool = True, timeframes: list[str] | None = None) -> dict:
+              horizons: list[str] | None = None, persist: bool = True, timeframes: list[str] | None = None,
+              k: float | None = None) -> dict:
     eng = engine or (db.get_engine() if persist else None)
     horizons = horizons or ARENA_HORIZONS
     run_id = f"ar_{int(time.time())}_{uuid.uuid4().hex[:6]}"
@@ -78,7 +79,7 @@ def run_arena(symbol: str, direction: int, epochs: np.ndarray, quotes: np.ndarra
     tfs = timeframes or ALL_TFS
     if len(epochs) < 5000:
         return {"symbol": symbol, "run_id": run_id, "status": "insufficient_data", "ticks": int(len(epochs)), "horizons": {}}
-    ds = build_dataset(symbol, direction, epochs, quotes, timeframes=tfs, horizons=horizons)
+    ds = build_dataset(symbol, direction, epochs, quotes, timeframes=tfs, horizons=horizons, k=k)
     out: dict = {"symbol": symbol, "run_id": run_id, "rows": int(len(ds.idx)), "spikes": int(len(ds.spike_idx)),
                  "horizons": {}, "timeframes": tfs}
     if len(ds.spike_idx) < settings.min_spikes_for_training:

@@ -178,3 +178,54 @@ def trial_stats(y: np.ndarray, epochs: np.ndarray, mask: np.ndarray, rows: np.nd
     return {"n_signals": n, "raw_signal_rows": int(len(sig_rows)), "tp": tp, "fp": n - tp, "precision": prec,
             "precision_ci": [lo, hi], "base_rate": base, "lift": prec / base if n and base > 0 else float("nan"),
             "p_value": float(max(pv)), "lb_conservative": float(np.nanmin(lbs)) if not np.all(np.isnan(lbs)) else float("nan")}
+
+
+def min_detectable_lift(p0: float, n: float, alpha: float = 0.05, power: float = 0.8) -> float:
+    """Smallest precision p1/p0 a one-sided binomial test on n independent trials detects with given power."""
+    from scipy.stats import norm
+    if not (0 < p0 < 1) or n <= 0:
+        return float("inf")
+    za, zb = norm.ppf(1 - alpha), norm.ppf(power)
+
+    def ok(p1: float) -> bool:
+        return (p1 - p0) * math.sqrt(n) >= za * math.sqrt(p0 * (1 - p0)) + zb * math.sqrt(p1 * (1 - p1))
+    if not ok(0.999999):
+        return float("inf")
+    lo, hi = p0, 0.999999
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        lo, hi = (lo, mid) if ok(mid) else (mid, hi)
+    return hi / p0
+
+
+def trials_needed(p0: float, lift: float, alpha: float = 0.05, power: float = 0.8) -> float:
+    from scipy.stats import norm
+    p1 = min(p0 * lift, 0.999999)
+    if not (0 < p0 < p1 < 1):
+        return float("inf")
+    za, zb = norm.ppf(1 - alpha), norm.ppf(power)
+    return ((za * math.sqrt(p0 * (1 - p0)) + zb * math.sqrt(p1 * (1 - p1))) / (p1 - p0)) ** 2
+
+
+def power_table(lam: float, n_ticks: int, mean_dt: float, horizons: list[tuple[str, str, int]],
+                signal_share: float = 0.10, target_lift: float = 1.5) -> list[dict]:
+    """How strong a predictive effect the CURRENT data can reveal, per horizon.
+
+    Assumes a signal that fires in `signal_share` of non-overlapping horizon windows and uses the same
+    non-overlapping-trial test as the arena/radar. lam = spikes per tick (or per minute on the M1 track)."""
+    out = []
+    for key, kind, size in horizons:
+        h = size if kind == "tick" else size / max(mean_dt, 1e-9)
+        if h < 1 or not (0 < lam < 1):
+            continue
+        p0 = 1 - (1 - lam) ** h
+        windows = n_ticks / h
+        n = windows * signal_share
+        need = trials_needed(p0, target_lift)
+        days_needed = need / signal_share * h * mean_dt / 86400 if math.isfinite(need) else float("inf")
+        days_have = n_ticks * mean_dt / 86400
+        out.append({"horizon": key, "base_rate": p0, "independent_windows": int(windows), "signal_trials": int(n),
+                    "min_detectable_lift": min_detectable_lift(p0, n), "target_lift": target_lift,
+                    "days_needed_for_target": days_needed, "days_available": days_have,
+                    "enough_for_target": bool(days_have >= days_needed)})
+    return out

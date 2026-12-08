@@ -75,12 +75,15 @@ def get_health() -> dict:
                            {"s": s["symbol"]})[0]
         bf = db.exec_sql("SELECT * FROM backfill_state WHERE symbol=:s", {"s": s["symbol"]})
         sp = db.exec_sql("SELECT COUNT(*) AS n FROM spikes WHERE symbol=:s", {"s": s["symbol"]})[0]["n"]
+        m1 = db.exec_sql("SELECT COUNT(*) AS n, MIN(epoch) AS a FROM candles_native WHERE symbol=:s AND granularity=60",
+                         {"s": s["symbol"]})[0]
         syms.append({"symbol": s["symbol"], "display_name": s["display_name"], "available": s["available"],
                      "ticks": st["n"], "first_epoch": st["a"], "last_epoch": st["b"],
                      "last_tick_age_sec": (now - st["b"]) if st["b"] else None, "gaps": gaps["n"],
                      "gap_seconds": gaps["secs"], "spikes": sp,
                      "coverage_days": ((st["b"] - st["a"]) / 86400) if st["a"] else 0,
-                     "backfill": dict(bf[0]) if bf else None, "live_buffer": len(hub.recent(s["symbol"]))})
+                     "backfill": dict(bf[0]) if bf else None, "live_buffer": len(hub.recent(s["symbol"])),
+                     "m1_candles": m1["n"], "m1_days": ((now - m1["a"]) / 86400) if m1["a"] else 0})
     jobs = {r["status"]: r["n"] for r in db.exec_sql("SELECT status, COUNT(*) AS n FROM jobs GROUP BY status")}
     models = {r["role"]: r["n"] for r in db.exec_sql("SELECT role, COUNT(*) AS n FROM models GROUP BY role")}
     approved = db.exec_sql("SELECT COUNT(*) AS n FROM models WHERE role='champion' AND approved = :a", {"a": True})[0]["n"]
@@ -212,11 +215,15 @@ def get_experiments(symbol: str, horizon: str | None = None, split: str = "val",
 @router.get("/rankings/timeframes")
 def get_tf_rankings() -> dict:
     out = {}
+    from ..config import M1_SUFFIX
+    keys = []
     for s in _symbols():
-        a = _latest_research(s["symbol"], "arena")
+        keys += [(s["symbol"], s["display_name"]), (s["symbol"] + M1_SUFFIX, s["display_name"] + " · M1 history")]
+    for key, name in keys:
+        a = _latest_research(key, "arena")
         if not a:
             continue
-        out[s["symbol"]] = {"display_name": s["display_name"], "run_id": a.get("run_id"),
+        out[key] = {"display_name": name, "run_id": a.get("run_id"),
                             "_created_at": a.get("_created_at"),
                             "horizons": {k: {"ranking": v.get("timeframe_ranking"), "verdict": v.get("verdict"),
                                              "status": v.get("status")} for k, v in (a.get("horizons") or {}).items()}}
@@ -343,7 +350,7 @@ def get_jobs(limit: int = 100) -> list[dict]:
 
 @router.post("/jobs/{job_type}")
 def post_job(job_type: str, symbol: str | None = None) -> dict:
-    allowed = {"scan_spikes", "research", "train", "arena", "evaluate", "gaps"}
+    allowed = {"scan_spikes", "research", "train", "arena", "evaluate", "gaps", "research_m1", "arena_m1", "train_m1"}
     if job_type not in allowed:
         raise HTTPException(400, f"job type must be one of {sorted(allowed)}")
     payload = {"symbol": symbol} if symbol else {}
@@ -403,15 +410,32 @@ def get_summary() -> dict:
             false_alarm.append({"horizon": h, "model": sel, "precision": at.get("precision"),
                                 "false_discovery_rate": at.get("false_discovery_rate"),
                                 "false_alarm_rate": at.get("false_alarm_rate"), "alerts": at.get("n_predictions")})
+        from ..config import M1_SUFFIX
+        mres = _latest_research(sym + M1_SUFFIX, "research") or {}
+        marena = _latest_research(sym + M1_SUFFIX, "arena") or {}
+        mrank = rank.get(sym + M1_SUFFIX, {})
+        long_history = None
+        if mres:
+            long_history = {
+                "days": (mres.get("source") or {}).get("days"), "spikes": (mres.get("spike_stats") or {}).get("count"),
+                "memoryless": (mres.get("interarrival") or {}).get("consistent_with_memoryless"),
+                "weibull_shape": (mres.get("interarrival") or {}).get("weibull_shape"),
+                "weibull_shape_ci95": (mres.get("interarrival") or {}).get("weibull_shape_ci95"),
+                "robust_patterns": (mres.get("patterns") or {}).get("n_robust"),
+                "approved_horizons": [h for h, g in mrank.items() if (g.get("summary") or {}).get("approved")],
+                "trained_horizons": len(mrank),
+                "arena_confirmed": {h: v.get("test_confirmed") for h, v in (marena.get("horizons") or {}).items()},
+                "detection_check": mres.get("detection_check"), "power": mres.get("power"),
+            }
         out.append({
-            "symbol": sym, "display_name": s["display_name"],
+            "symbol": sym, "display_name": s["display_name"], "long_history": long_history, "power": res.get("power"),
             "data": res.get("coverage"), "spikes": (res.get("spike_stats") or {}).get("count"),
             "q1_better_than_chance": {"approved_horizons": list(approved), "best_test": best_test,
                                       "answer": ("yes — approved on holdout for " + ", ".join(approved)) if approved
                                       else ("no reliable evidence yet" if hz else "not yet tested")},
             "q_memoryless": (res.get("interarrival") or {}).get("consistent_with_memoryless"),
             "interarrival": {k: (res.get("interarrival") or {}).get(k) for k in
-                             ("mean_ticks", "weibull_shape", "weibull_shape_ci95", "ks_vs_exponential",
+                             ("mean_ticks", "weibull_shape", "weibull_shape_ci95", "gof_vs_geometric",
                               "hazard_flatness_chi2")},
             "q2_best_timeframe": tf_best or "no timeframe produced a validated rule",
             "q3_patterns": pats or "no robust (FDR + replicated) pre-spike pattern found",

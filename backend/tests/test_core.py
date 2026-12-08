@@ -101,3 +101,12 @@ def test_spike_scan_rescans_when_older_history_arrives(engine):
     # with a reliable definition and no older history, the next scan is incremental
     db.insert_ignore(engine, db.ticks, [])
     assert scan_and_store("X", 1, engine).get("mode") == "incremental"
+
+
+@pytest.mark.parametrize("memoryless", [True, False])
+def test_interarrival_discrete_test(memoryless):
+    from app.research.data import segment_ids
+    from app.research.patterns import interarrival
+    ep, q, sp = simulate(n=150_000, mean_gap=200, memoryless=memoryless, seed=70)
+    r = interarrival(np.asarray(sp), segment_ids(ep), ep)
+    assert r["consistent_with_memoryless"] is memoryless

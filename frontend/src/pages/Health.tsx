@@ -31,11 +31,11 @@ export default function Health() {
       <Card title={tx("البيانات لكل مؤشر", "Data per symbol")}>
         {data.missing_symbols?.length > 0 && <div className="mb-2 text-xs text-amber-300">{tx("غير متاح حاليًا من Deriv", "Not currently offered by Deriv")}: {data.missing_symbols.join(", ")}</div>}
         {data.symbols?.length ? (
-          <Table dense head={[t("symbol"), "Code", t("ticks"), tx("التغطية", "Coverage"), tx("أول", "First"), tx("آخر تيك منذ", "Last tick"), tx("فجوات", "Gaps"), tx("ثواني الفجوات", "Gap secs"), t("spikes"), tx("Backfill مكتمل", "Backfill done"), tx("ذاكرة حية", "Live buffer")]}
+          <Table dense head={[t("symbol"), "Code", t("ticks"), tx("التغطية", "Coverage"), tx("أول", "First"), tx("آخر تيك منذ", "Last tick"), tx("فجوات", "Gaps"), tx("ثواني الفجوات", "Gap secs"), t("spikes"), tx("Backfill مكتمل", "Backfill done"), tx("شموع دقيقة", "M1 candles"), tx("أيام دقيقة", "M1 days"), tx("ذاكرة حية", "Live buffer")]}
             rows={data.symbols.map((s: any) => [s.display_name, <span className="font-mono text-xs">{s.symbol}</span>, fmtInt(s.ticks), `${fmtNum(s.coverage_days, 2)} d`,
               <span className="font-mono text-xs">{fmtTime(s.first_epoch)}</span>,
               <span style={{ color: s.last_tick_age_sec != null && s.last_tick_age_sec < 30 ? "#22c55e" : "#f59e0b" }}>{fmtAgo(s.last_tick_age_sec)}</span>,
-              s.gaps, fmtInt(s.gap_seconds), fmtInt(s.spikes), s.backfill?.ticks_complete ? "✓" : "…", fmtInt(s.live_buffer)])} />
+              s.gaps, fmtInt(s.gap_seconds), fmtInt(s.spikes), s.backfill?.ticks_complete ? "✓" : "…", fmtInt(s.m1_candles), fmtNum(s.m1_days, 0), fmtInt(s.live_buffer)])} />
         ) : <Empty>{tx("لم تُكتشف رموز بعد — بانتظار الاتصال بـ Deriv", "No symbols discovered yet — waiting for Deriv connection")}</Empty>}
       </Card>
       <Card title={tx("المهام المؤتمتة", "Automated jobs")} right={<div className="flex gap-1">{Object.entries<any>(data.jobs || {}).map(([k, v]) => <Pill key={k} tone="#8b95a7">{k}: {v}</Pill>)}<Btn onClick={() => api("/jobs/evaluate", { method: "POST" })}>evaluate</Btn></div>}>

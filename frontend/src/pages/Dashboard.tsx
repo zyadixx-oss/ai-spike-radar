@@ -2,12 +2,14 @@ import { Link } from "react-router-dom";
 import { fmtInt, fmtPct, fmtTime, useApi } from "../api";
 import { Card, Empty, LevelBadge, Loader, ProbBar, Stat, Table, Verdict } from "../components/ui";
 import { useI18n, useTx } from "../i18n";
+import { useLocalized } from "./Reports";
 
 export default function Dashboard() {
   const { t } = useI18n();
   const tx = useTx();
   const { data, error, loading } = useApi<any>("/stats/overview", 5000);
   const rep = useApi<any>("/reports/summary", 60000).data;
+  const loc = useLocalized();
   if (!data) return <Loader error={error} loading={loading} />;
   const approvedCount = data.approved_models?.length || 0;
   return (
@@ -61,7 +63,7 @@ export default function Dashboard() {
             head={[t("symbol"), tx("أفضل من الصدفة؟", "Better than chance?"), t("memoryless"), tx("فريم مُتحقق", "Validated TF"), tx("أنماط قوية", "Robust patterns")]}
             rows={rep.symbols.map((s: any) => [
               <b>{s.display_name}</b>,
-              <span className={s.q1_better_than_chance.approved_horizons.length ? "text-emerald-400" : "text-muted"}>{s.q1_better_than_chance.answer}</span>,
+              <span className={s.q1_better_than_chance.approved_horizons.length ? "text-emerald-400" : "text-muted"}>{loc(s.q1_better_than_chance.answer)}</span>,
               s.q_memoryless == null ? "—" : s.q_memoryless ? t("yes") : t("no"),
               Array.isArray(s.q2_best_timeframe) ? s.q2_best_timeframe.map((x: any) => `${x.horizon}:${x.timeframe}`).join(", ") : <span className="text-muted">—</span>,
               Array.isArray(s.q3_patterns) ? s.q3_patterns.length : 0,

@@ -43,6 +43,14 @@ HORIZONS: list[tuple[str, str, int]] = [
 ]
 HORIZON_MAP = {k: (kind, n) for k, kind, n in HORIZONS}
 
+# Long-history track: the same pipeline on a 1-minute close series (months of Deriv candles).
+# On that series a "tick" is one minute, so 50t/100t/200t mean 50/100/200 minutes.
+M1_SUFFIX = "@M1"
+M1_HORIZONS = ["1m", "3m", "5m", "15m", "50t", "100t", "200t"]
+M1_ARENA_HORIZONS = ["1m", "5m", "15m", "100t"]
+M1_FEATURE_TIMEFRAMES = ["M5", "M15", "H1", "H4"]
+M1_ARENA_TIMEFRAMES = ["M2", "M3", "M5", "M10", "M15", "M30", "H1", "H4", "D1"]
+
 
 @dataclass
 class Settings:
@@ -52,10 +60,13 @@ class Settings:
     deriv_ws_proxy: str = field(default_factory=lambda: _env("DERIV_WS_PROXY", "auto"))  # auto | none | URL
     deriv_max_rps: float = field(default_factory=lambda: _float("DERIV_MAX_RPS", 2.0))
     max_backfill_days: int = field(default_factory=lambda: _int("MAX_BACKFILL_DAYS", 30))
+    candle_backfill_days: int = field(default_factory=lambda: _int("CANDLE_BACKFILL_DAYS", 365))
+    m1_track: bool = field(default_factory=lambda: _bool("M1_TRACK", True))
     gap_factor: float = field(default_factory=lambda: _float("GAP_FACTOR", 10.0))
     gap_min_seconds: float = field(default_factory=lambda: _float("GAP_MIN_SECONDS", 15.0))
 
     spike_k: float = field(default_factory=lambda: _float("SPIKE_K", 8.0))
+    spike_k_m1: float = field(default_factory=lambda: _float("SPIKE_K_M1", 5.0))
 
     # Research / training limits
     min_spikes_for_training: int = field(default_factory=lambda: _int("MIN_SPIKES_FOR_TRAINING", 60))

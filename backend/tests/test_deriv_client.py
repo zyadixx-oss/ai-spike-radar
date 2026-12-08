@@ -66,8 +66,15 @@ async def test_full_collector_cycle(engine, series):
         await col.flush()
         # after reconnect: gap filled from history => stored ticks are contiguous
         await asyncio.sleep(1.0)
-        m = await col.maintenance()  # repairs any hole left while the feed was silent but connected
-        await col.flush()
+        # repairs holes left while the feed was silent but connected (the app runs this every minute)
+        for _ in range(4):
+            await col.maintenance()
+            await col.flush()
+            got = [r["epoch"] for r in db.exec_sql("SELECT epoch FROM ticks WHERE symbol='TBOOM1000' ORDER BY epoch",
+                                                   engine=engine)]
+            if np.max(np.diff(got)) == 1:
+                break
+            await asyncio.sleep(0.5)
         ep = np.array([r["epoch"] for r in db.exec_sql("SELECT epoch FROM ticks WHERE symbol='TBOOM1000' ORDER BY epoch",
                                                        engine=engine)])
         assert len(ep) > 12000
@@ -80,3 +87,24 @@ async def test_full_collector_cycle(engine, series):
     assert sent_types <= set(safety.ALLOWED_DERIV_CALLS) | {"end", "count", "style", "adjust_start_time", "start",
                                                             "granularity", "product_type"}
     assert not sent_types & set(safety.FORBIDDEN_DERIV_CALLS)
+
+
+async def test_m1_deep_backfill_resumable(engine, series):
+    mock = MockDeriv(series, start_index=29000, tick_interval=10)
+    port = await mock.start()
+    client = DerivClient(f"ws://127.0.0.1:{port}", "1", max_rps=200, proxy=None)
+    col = Collector(client, engine, LiveHub(maxlen=100))
+    client.start()
+    try:
+        assert await client.wait_connected(10)
+        await col.discover()
+        n = await col.backfill_m1_deep("TBOOM1000")
+        assert n >= 480  # ~29000 ticks = ~483 minutes served as native M1 candles
+        assert await col.backfill_m1_deep("TBOOM1000") == 0  # done flag persisted -> resumable, no repeat
+        assert await col.refresh_m1("TBOOM1000") == 0         # already have the latest candles
+    finally:
+        await client.stop()
+        await mock.stop()
+    from app.research.m1track import load_minute_series
+    ep, _, info = load_minute_series("TBOOM1000", engine)
+    assert info["native"] >= 480 and len(ep) >= 480

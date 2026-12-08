@@ -12,7 +12,7 @@ from .candles import build_candles
 from .data import segment_bounds, segment_ids, tick_interval_stats
 from .features import build_features, feature_columns
 from .labels import make_labels
-from .spikes import log_returns, robust_sigma, spike_mask
+from .spikes import log_returns, merges_consecutive, robust_sigma, spike_mask
 
 WARMUP_TICKS = 200
 
@@ -57,7 +57,8 @@ def calibrate_scale(quotes: np.ndarray, seg: np.ndarray, end_index: int) -> floa
 def build_dataset(symbol: str, direction: int, epochs: np.ndarray, quotes: np.ndarray,
                   timeframes: list[str] | None = None, max_rows: int | None = None,
                   stride: int | None = None, fit_frac: float = 0.6, sigma: float | None = None,
-                  threshold: float | None = None, horizons: list[str] | None = None) -> Dataset:
+                  threshold: float | None = None, horizons: list[str] | None = None,
+                  k: float | None = None) -> Dataset:
     timeframes = timeframes or settings.feature_timeframes
     max_rows = max_rows or settings.max_train_rows
     n = len(epochs)
@@ -66,8 +67,8 @@ def build_dataset(symbol: str, direction: int, epochs: np.ndarray, quotes: np.nd
     if sigma is None:
         sigma = calibrate_scale(quotes, seg, fit_end)  # estimated on the earliest (training) part only
     if threshold is None:
-        threshold = settings.spike_k * sigma
-    m = spike_mask(quotes, seg, direction, threshold)
+        threshold = (k or settings.spike_k) * sigma
+    m = spike_mask(quotes, seg, direction, threshold, merges_consecutive(epochs))
     spike_idx = np.where(m)[0]
     seg_start, _ = segment_bounds(seg)
     pos = np.arange(n) - seg_start
